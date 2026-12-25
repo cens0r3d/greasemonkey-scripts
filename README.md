@@ -6,6 +6,7 @@ dependencies and lives in [`scripts/`](scripts/).
 | Script | What it does |
 |---|---|
 | [`tiktok-live-auto-stay.user.js`](scripts/tiktok-live-auto-stay.user.js) | Keeps you on a paused TikTok LIVE instead of letting TikTok skip to the next stream. |
+| [`tiktok-live-auto-skip.user.js`](scripts/tiktok-live-auto-skip.user.js) | Skips TikTok LIVEs tagged as promotional content (`Werbeinhalt`, `Paid partnership`) in the LIVE feed. |
 
 ## Install
 
@@ -17,6 +18,7 @@ dependencies and lives in [`scripts/`](scripts/).
 
    ```
    https://raw.githubusercontent.com/cens0r3d/greasemonkey-scripts/main/scripts/tiktok-live-auto-stay.user.js
+   https://raw.githubusercontent.com/cens0r3d/greasemonkey-scripts/main/scripts/tiktok-live-auto-skip.user.js
    ```
 
 3. Greasemonkey note: it blocks local `file://` installs by default. Either paste the file
@@ -86,6 +88,72 @@ Debug handle: `window.__ttAutoStay` (`__ttAutoStay.tick()` runs one detection cy
 - Only runs on `tiktok.com/*/live` pages; it removes the badge again elsewhere.
 - The scan is budgeted and skips chat subtrees, so a busy chat does not slow the page down.
 - Success is only counted after the countdown actually disappeared.
+
+## tiktok-live-auto-skip.user.js
+
+Some hosts mark their LIVE as advertising. TikTok then labels the stream — in German
+`Werbeinhalt` or `Bezahlte Partnerschaft`, elsewhere `Promotional content` or `Paid partnership`.
+In the LIVE feed on `tiktok.com/live` the label sits right under the stream title:
+
+> LIVE · Cozy Christmas live
+> **Werbeinhalt**
+> Some Creator · 97 watching
+
+This script advances to the next stream automatically whenever the stream currently on screen
+carries one of those labels.
+
+### How it works
+
+1. **Detect** — the feed shows one big card at a time (`discover-list-live-card`); the script
+   picks the card that is actually in view and looks for a text node that is exactly a promo
+   label. The labels come from the same `feed_room_labels` pipeline as `Guests` / `Co-host`, and
+   text is matched instead of TikTok's rotating class names, so it survives UI language changes.
+2. **Guard** — every card keeps a second overlay copy at `opacity: 0`; hidden labels are ignored,
+   and labels on neighbour cards or chat lines never count.
+3. **Act** — the feed paginates instead of scrolling, so the script clicks the round next-stream
+   arrow at the right edge of the card. It escalates `click()` → pointer sequence → `ArrowDown`
+   key events, and only counts a skip once the active card really changed.
+4. **Limit** — after `maxConsecutiveSkips` skips in a row (default 10) it pauses and the badge
+   shows `Limit` until an untagged stream appears.
+
+### Controls
+
+| Action | Result |
+|---|---|
+| Click the badge | Auto-Skip on / off |
+| `Alt` + `S` | Auto-Skip on / off |
+| Drag the badge | Move it anywhere; the position is remembered |
+| Double click the badge | Reset to top right |
+
+Same badge behaviour and storage as Auto-Stay. On a `tiktok.com/@name/live` stream page the
+script looks for the label in the room header and sends you back to the `/live` feed
+(`playerRedirect`).
+
+### Configuration
+
+| Option | Default | Meaning |
+|---|---|---|
+| `mode` | `'skip'` | `'skip'` advances automatically, `'off'` only observes |
+| `scanIntervalMs` | `400` | Minimum gap between two DOM scans |
+| `clickCooldownMs` | `1200` | Minimum gap between two skips |
+| `retryDelayMs` | `900` | Grace period before a click counts as failed |
+| `maxClickLevel` | `3` | Escalation steps per card |
+| `maxConsecutiveSkips` | `10` | `0` = unlimited; pause after N skips in a row |
+| `playerRedirect` | `true` | Tagged `/@user/live` page → back to the `/live` feed |
+| `badge` | `true` | Show the status badge |
+| `badgeTop` / `badgeRight` | `84` / `16` | Badge offsets in px |
+| `hotkey` | `true` | `Alt+S` toggle |
+| `debug` | `false` | Console logging |
+
+Debug handle: `window.__ttAutoSkip` (`__ttAutoSkip.tick()` runs one detection cycle manually,
+`__ttAutoSkip.config.debug = true` turns logging on).
+
+### Notes
+
+- Runs on `tiktok.com/live` and `tiktok.com/@user/live`; the badge is removed on other pages.
+- Only the visible feed card is scanned, and the badge never docks into TikTok's DOM.
+- Labels are recognised in German, English, French, Spanish, Italian, Dutch, Portuguese, Polish,
+  Turkish, Russian, Japanese, Korean and Chinese.
 
 ## License
 
